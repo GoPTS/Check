@@ -3701,6 +3701,27 @@ if (window.checkExtensionLoaded) {
   }
 
   /**
+   * Attribute edits can arm a credential form without adding elements:
+   * type=text becomes password, name becomes loginfmt, or the form action
+   * is pointed at the attacker. Those are the mutations worth another scan.
+   * class, style, and value are intentionally ignored so ordinary page
+   * updates do not consume the scan budget.
+   */
+  function isSensitiveAttributeMutation(mutation) {
+    if (!mutation || mutation.type !== "attributes") return false;
+    const name = String(mutation.attributeName || "").toLowerCase();
+    return (
+      name === "type" ||
+      name === "name" ||
+      name === "id" ||
+      name === "action" ||
+      name === "formaction" ||
+      name === "form" ||
+      name === "placeholder"
+    );
+  }
+
+  /**
    * Set up DOM monitoring to catch delayed phishing content
    */
   function setupDOMMonitoring() {
@@ -3726,6 +3747,16 @@ if (window.checkExtensionLoaded) {
 
           // Check if any significant changes occurred
           for (const mutation of mutations) {
+            if (isSensitiveAttributeMutation(mutation)) {
+              shouldRerun = true;
+              logger.debug(
+                `DOM attribute change detected: ${mutation.attributeName} on ${
+                  mutation.target?.tagName || "node"
+                } - triggering re-scan`
+              );
+              break;
+            }
+
             if (mutation.type === "childList") {
               // Check for added forms, inputs, or scripts
               for (const node of mutation.addedNodes) {
@@ -3868,7 +3899,16 @@ if (window.checkExtensionLoaded) {
       domObserver.observe(document.documentElement, {
         childList: true,
         subtree: true,
-        attributes: false, // Don't monitor attributes to reduce noise
+        attributes: true,
+        attributeFilter: [
+          "type",
+          "name",
+          "id",
+          "action",
+          "formaction",
+          "form",
+          "placeholder",
+        ],
       });
 
       // Fallback: Check periodically for content that might have loaded without triggering observer
