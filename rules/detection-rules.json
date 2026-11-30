@@ -195,7 +195,7 @@
       "minimum_primary_elements": 1,
       "minimum_total_weight": 4,
       "minimum_elements_overall": 3,
-      "minimum_secondary_only_weight": 9,
+      "minimum_secondary_only_weight": 7.5,
       "minimum_secondary_only_elements": 7
     },
     "legacy_minimum_required": 4,
