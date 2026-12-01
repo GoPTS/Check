@@ -1208,6 +1208,24 @@ if (window.checkExtensionLoaded) {
                   break;
                 }
               }
+
+              // A password input with no form owner is invisible to the loop
+              // above. Page script can read it and POST it anywhere, so a
+              // Microsoft login clone that never uses <form> would only warn.
+              if (!ruleTriggered && rule.condition?.has_password_field) {
+                const loosePasswords = document.querySelectorAll(
+                  'input[type="password"]'
+                );
+                for (const input of loosePasswords) {
+                  if (input.form) continue;
+                  ruleTriggered = true;
+                  reason = `Password field is not owned by a form, so the page can read it without posting to ${rule.condition.action_must_not_contain}`;
+                  logger.warn(
+                    `BLOCKING RULE TRIGGERED: ${rule.id}  ${rule.description} - ${reason}`
+                  );
+                  break;
+                }
+              }
               break;
 
             case "resource_validation":
