@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Do not treat `*.auth0.com` as a trusted exclusion. Auth0 Classic Login pages are customer-authored HTML, so a Microsoft 365 login clone on a tenant subdomain was skipped and the password form stayed usable.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00
