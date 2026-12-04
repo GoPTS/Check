@@ -42,7 +42,6 @@
       "^https://[^/]*\\.ninjaone\\.com(/.*)?$",
       "^https://(.*\\.)?cyberdrain\\.com(/.*)?$",
       "^https://[^/]*\\.cow\\.tech(/.*)?$",
-      "^https://[^/]*\\.auth0\\.com(/.*)?$",
       "^https://[^/]*\\.google\\.(com|co\\.uk|ca|de|fr|co|nl|com\\.au)(/.*)?$",
       "^https://[^/]*\\.bing\\.com(/.*)?$",
       "^https://[^/]*\\.yahoo\\.com(/.*)?$",
