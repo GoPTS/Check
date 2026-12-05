@@ -140,9 +140,33 @@ if (window.checkExtensionLoaded) {
    * @param {string} url - The URL to check
    * @returns {boolean} - True if trusted login domain
    */
+  /**
+   * Hosts where a customer, not Microsoft, publishes the HTML.
+   * The default remote rules file treats these as trusted Microsoft or
+   * excluded origins, which skips phishing scans. Keep this in sync with
+   * scripts/modules/customer-hosted-origins.js.
+   */
+  function isCustomerControlledHosting(hostname) {
+    if (!hostname || typeof hostname !== "string") {
+      return false;
+    }
+    const host = hostname.toLowerCase().replace(/\.$/, "");
+    const suffixes = ["github.io", "cloudapp.azure.com"];
+    for (let i = 0; i < suffixes.length; i++) {
+      const suffix = suffixes[i];
+      if (host === suffix || host.endsWith("." + suffix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function isTrustedLoginDomain(url) {
     try {
       const urlObj = new URL(url);
+      if (isCustomerControlledHosting(urlObj.hostname)) {
+        return false;
+      }
       const origin = urlObj.origin;
       return matchesAnyPattern(origin, trustedLoginPatterns);
     } catch (error) {
@@ -159,6 +183,12 @@ if (window.checkExtensionLoaded) {
   function isMicrosoftDomain(url) {
     try {
       const urlObj = new URL(url);
+      if (isCustomerControlledHosting(urlObj.hostname)) {
+        logger.debug(
+          `Customer-operated host is not a trusted Microsoft origin: ${urlObj.hostname}`
+        );
+        return false;
+      }
       const origin = urlObj.origin;
       return matchesAnyPattern(origin, microsoftDomainPatterns);
     } catch (error) {
@@ -1931,6 +1961,17 @@ if (window.checkExtensionLoaded) {
    * Now includes both detection rules exclusions AND user-configured URL allowlist
    */
   function checkDomainExclusion(url) {
+    try {
+      if (isCustomerControlledHosting(new URL(url).hostname)) {
+        logger.debug(
+          `Customer-operated host is not covered by rule exclusions: ${url}`
+        );
+        return checkUserUrlAllowlist(url);
+      }
+    } catch (error) {
+      // Invalid URL: fall through to the rule patterns.
+    }
+
     if (detectionRules?.exclusion_system?.domain_patterns) {
       const rulesExcluded =
         detectionRules.exclusion_system.domain_patterns.some((pattern) => {
