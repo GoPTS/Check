@@ -152,15 +152,54 @@ if (window.checkExtensionLoaded) {
   }
 
   /**
+   * Defender for Cloud Apps rewrites a protected app to <original-host>.mcas.ms.
+   * Remote rules treat every *.mcas.ms origin as a Microsoft domain, which skips
+   * phishing scans. Return the original host when it is a real FQDN so trust is
+   * decided on that host. Single-label names (portal.mcas.ms) stay unchanged.
+   * @param {string} hostname
+   * @returns {string|null}
+   */
+  function mcasUnderlyingHostname(hostname) {
+    const host = String(hostname || "")
+      .toLowerCase()
+      .replace(/\.$/, "");
+    const suffix = ".mcas.ms";
+    if (!host.endsWith(suffix)) {
+      return null;
+    }
+    const underlying = host.slice(0, -suffix.length);
+    if (!underlying.includes(".")) {
+      return null;
+    }
+    return underlying;
+  }
+
+  /**
+   * Origin used for Microsoft-domain trust. Proxied sessions are judged by the
+   * app host Defender rewrote, not by the mcas.ms suffix.
+   * @param {string} url
+   * @returns {string}
+   */
+  function originForMicrosoftTrust(url) {
+    const urlObj = new URL(url);
+    const underlying = mcasUnderlyingHostname(urlObj.hostname);
+    if (underlying) {
+      return `${urlObj.protocol}//${underlying}`;
+    }
+    return urlObj.origin;
+  }
+
+  /**
    * Check if current URL is from a Microsoft domain (but not necessarily login)
    * @param {string} url - The URL to check
    * @returns {boolean} - True if Microsoft domain
    */
   function isMicrosoftDomain(url) {
     try {
-      const urlObj = new URL(url);
-      const origin = urlObj.origin;
-      return matchesAnyPattern(origin, microsoftDomainPatterns);
+      return matchesAnyPattern(
+        originForMicrosoftTrust(url),
+        microsoftDomainPatterns
+      );
     } catch (error) {
       logger.warn("Invalid URL for Microsoft domain check:", url);
       return false;
