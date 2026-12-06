@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Do not treat Defender for Cloud Apps proxy hosts (`<app>.mcas.ms`) as Microsoft origins. Trust follows the original app host, so a login clone on a proxied non-Microsoft app is scanned. Real Microsoft apps such as `login.microsoftonline.com.mcas.ms` stay trusted.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00
