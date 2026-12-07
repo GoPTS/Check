@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Rescan when a delayed login form is inserted under a wrapper such as `<main>` or `<section>`. The DOM monitor only treated the top node as interesting, so a compact Microsoft login clone added after the first scan never reached credential blocking.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00

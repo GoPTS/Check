@@ -3701,6 +3701,23 @@ if (window.checkExtensionLoaded) {
   }
 
   /**
+   * True when an added element contains a control the scan must see.
+   * The observer only receives the top node of an insertion. A login clone
+   * appended as <main> or <section> is not itself a form or input, and its
+   * textContent does not include attribute names such as loginfmt.
+   */
+  function subtreeHasCredentialControl(node) {
+    if (!node || typeof node.querySelector !== "function") {
+      return false;
+    }
+    try {
+      return !!node.querySelector("form, input, textarea, button, iframe");
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /**
    * Set up DOM monitoring to catch delayed phishing content
    */
   function setupDOMMonitoring() {
@@ -3761,7 +3778,8 @@ if (window.checkExtensionLoaded) {
                     tagName === "div" || // Many login forms are built with divs
                     tagName === "button" ||
                     tagName === "label" ||
-                    tagName === "iframe" // Some phishing pages load content in iframes
+                    tagName === "iframe" || // Some phishing pages load content in iframes
+                    subtreeHasCredentialControl(node)
                   ) {
                     shouldRerun = true;
                     logger.debug(
