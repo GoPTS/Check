@@ -3329,9 +3329,11 @@ if (window.checkExtensionLoaded) {
       const combinedScore = detectionResult.score - phishingResult.score; // Subtract phishing score from legitimacy
       const allThreats = [...phishingResult.threats];
 
-      // Check for critical phishing indicators first (only if we ran them)
+      // Logon path: honor action "block" at high and critical severity.
+      // Requiring severity "critical" left phi_003 and phi_017 as warnings when
+      // a decoy Microsoft form action kept the legitimacy score in the medium band.
       const criticalThreats = phishingResult.threats.filter(
-        (t) => t.severity === "critical" && t.action === "block"
+        (t) => t.action === "block"
       );
 
       if (criticalThreats.length > 0) {
