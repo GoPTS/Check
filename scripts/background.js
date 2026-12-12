@@ -7,6 +7,13 @@
 import { ConfigManager } from "./modules/config-manager.js";
 import { PolicyManager } from "./modules/policy-manager.js";
 import { DetectionRulesManager } from "./modules/detection-rules-manager.js";
+import {
+  chooseRogueAppEntries,
+  coerceRogueAppFeed,
+  indexRogueApps,
+  lookupRogueApp,
+  riskLevelForApp,
+} from "./modules/rogue-apps.js";
 import logger from "./utils/logger.js";
 import { store as storeLog } from "./utils/background-logger.js";
 
@@ -122,19 +129,36 @@ class RogueAppsManager {
         return;
       }
 
-      // Load cached data first
-      await this.loadFromCache();
-
-      // Check if we need to update
-      const now = Date.now();
-      if (now - this.lastUpdate > this.updateInterval) {
-        // Update in background
-        this.updateRogueApps().catch((error) => {
+      // Start from the bundled catalog so a dead feed cannot leave the list empty.
+      const bundled = await this.loadBundledFallback();
+      const cached = await this.readCacheRecord();
+      this.replaceApps(
+        chooseRogueAppEntries({
+          remote: null,
+          cached: cached?.apps,
+          bundled,
+        })
+      );
+      if (cached?.lastUpdate) {
+        this.lastUpdate = cached.lastUpdate;
+        const cacheDuration =
+          this.config?.cache_duration || this.defaultConfig.cache_duration;
+        if (Date.now() - cached.lastUpdate > cacheDuration) {
           logger.warn(
-            "Failed to update rogue apps in background:",
-            error.message
+            "Rogue app cache is past its lifetime; keeping it until a feed refresh succeeds"
           );
-        });
+        }
+      }
+
+      const now = Date.now();
+      if (!this.lastUpdate || now - this.lastUpdate > this.updateInterval) {
+        try {
+          await this.updateRogueApps();
+        } catch (error) {
+          logger.warn(
+            `Rogue app feed unavailable (${error.message}). Using ${this.rogueApps.size} cached or bundled app IDs.`
+          );
+        }
       }
 
       this.initialized = true;
@@ -143,50 +167,41 @@ class RogueAppsManager {
       );
     } catch (error) {
       logger.error("Failed to initialize RogueAppsManager:", error.message);
+      this.initialized = true;
     }
   }
 
-  async loadFromCache() {
+  replaceApps(entries) {
+    this.rogueApps = indexRogueApps(entries);
+  }
+
+  async loadBundledFallback() {
+    try {
+      const response = await fetch(
+        chrome.runtime.getURL("rules/rogue-apps-fallback.json")
+      );
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const apps = coerceRogueAppFeed(await response.json());
+      return apps || [];
+    } catch (error) {
+      logger.warn("Failed to load bundled rogue app list:", error.message);
+      return [];
+    }
+  }
+
+  async readCacheRecord() {
     try {
       const result = await safe(chrome.storage.local.get([this.cacheKey]));
       const cached = result?.[this.cacheKey];
-
-      if (cached && cached.apps && cached.lastUpdate) {
-        // Check if cache is still valid based on configured cache duration
-        const now = Date.now();
-        const cacheAge = now - cached.lastUpdate;
-        const cacheDuration =
-          this.config?.cache_duration || this.defaultConfig.cache_duration;
-
-        if (cacheAge > cacheDuration) {
-          logger.log(
-            `Rogue apps cache expired (age: ${Math.round(
-              cacheAge / 1000 / 60
-            )} minutes, max: ${Math.round(cacheDuration / 1000 / 60)} minutes)`
-          );
-          return; // Cache expired, don't load it
-        }
-
-        this.lastUpdate = cached.lastUpdate;
-        this.rogueApps.clear();
-
-        cached.apps.forEach((app) => {
-          if (app.appId) {
-            this.rogueApps.set(app.appId, app);
-          }
-        });
-
-        logger.log(
-          `Loaded ${
-            this.rogueApps.size
-          } rogue apps from cache (age: ${Math.round(
-            cacheAge / 1000 / 60
-          )} minutes)`
-        );
+      if (cached?.apps && cached.lastUpdate) {
+        return cached;
       }
     } catch (error) {
       logger.warn("Failed to load rogue apps from cache:", error.message);
     }
+    return null;
   }
 
   async updateRogueApps() {
@@ -198,19 +213,14 @@ class RogueAppsManager {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
       }
 
-      const apps = await response.json();
+      const apps = coerceRogueAppFeed(await response.json());
 
-      if (!Array.isArray(apps)) {
-        throw new Error("Invalid response format: expected array");
+      if (!apps || apps.length === 0) {
+        throw new Error("Invalid or empty rogue app feed");
       }
 
-      // Update local cache
-      this.rogueApps.clear();
-      apps.forEach((app) => {
-        if (app.appId) {
-          this.rogueApps.set(app.appId, app);
-        }
-      });
+      // Replace only after a non-empty feed parses, so a bad response cannot wipe the list.
+      this.replaceApps(apps);
 
       this.lastUpdate = Date.now();
 
@@ -234,40 +244,23 @@ class RogueAppsManager {
   }
 
   checkClientId(clientId) {
-    if (!clientId || !this.initialized) {
-      return null;
+    const app = lookupRogueApp(this.rogueApps, clientId);
+    if (!app) {
+      return { isRogue: false };
     }
 
-    const app = this.rogueApps.get(clientId);
-    if (app) {
-      return {
-        isRogue: true,
-        appName: app.appDisplayName,
-        description: app.description,
-        tags: app.tags || [],
-        risk: this.calculateRiskLevel(app),
-        references: app.references || [],
-      };
-    }
-
-    return { isRogue: false };
+    return {
+      isRogue: true,
+      appName: app.appDisplayName,
+      description: app.description,
+      tags: app.tags || [],
+      risk: this.calculateRiskLevel(app),
+      references: app.references || [],
+    };
   }
 
   calculateRiskLevel(app) {
-    // Calculate risk based on permissions and tags
-    const highRiskTags = ["BEC", "exfiltration", "phishing", "spam"];
-    const mediumRiskTags = ["email", "backup", "collection"];
-
-    if (app.tags && app.tags.some((tag) => highRiskTags.includes(tag))) {
-      return "high";
-    } else if (
-      app.tags &&
-      app.tags.some((tag) => mediumRiskTags.includes(tag))
-    ) {
-      return "medium";
-    }
-
-    return "low";
+    return riskLevelForApp(app);
   }
 
   async forceUpdate() {
