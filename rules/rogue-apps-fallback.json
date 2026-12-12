@@ -1,0 +1,216 @@
+{
+  "source": "https://github.com/CyberDrain/CIPP/blob/main/backend/Config/MaliciousApps.json",
+  "description": "Bundled fallback catalog of OAuth client IDs observed in Microsoft 365 attacks. Used when the Huntress feed cannot be fetched and no cached list is available.",
+  "applications": [
+    {
+      "appId": "a43e5392-f48b-46a4-a0f1-098b5eeb4757",
+      "name": "CloudSponge",
+      "description": "CloudSponge is a software-as-a-service product that imports contacts from all the major address books. It is embedded by websites so that users do not have to type email addresses into referral / invite forms.",
+      "tags": [],
+      "references": [],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "412445a2-0794-487e-9dd6-d57d9593b249",
+      "name": "CubeBackup",
+      "description": "CubeBackup is a self-hosted cloud backup solution that integrates with Microsoft 365, including Exchange Online, SharePoint and OneDrive. With sufficient privileges it can be leveraged by threat actors to conduct automated, mass exfiltration from a victim's environment.",
+      "tags": [
+        "BEC",
+        "Exfiltration"
+      ],
+      "references": [
+        "https://www.cubebackup.com/"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "62db40a4-2c7e-4373-a609-eda138798962",
+      "name": "Edison Mail",
+      "description": "Email client with full Microsoft 365 synchronization capabilities.",
+      "tags": [],
+      "references": [],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "e9a7fea1-1cc0-4cd9-a31b-9137ca5deedd",
+      "name": "eM Client",
+      "description": "eM Client is a desktop email client with full Microsoft Office 365 synchronization. Abused to bulk-synchronize and exfiltrate a compromised mailbox and to maintain access.",
+      "tags": [],
+      "references": [
+        "https://www.huntress.com/blog/legitimate-apps-as-traitorware-for-persistent-microsoft-365-compromise",
+        "https://cybercorner.tech/malicious-usage-of-em-client-in-business-email-compromise/"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "77468577-4f6e-40e7-b745-11d3d0c28095",
+      "name": "Fastmail",
+      "description": "Fastmail is an alternative email service that allows import/export from various email providers, including Microsoft 365. If a victim consents, all email can be exfiltrated to an attacker-controlled Fastmail account, with the option to continue exfiltrating mail post-consent.",
+      "tags": [
+        "Persistence",
+        "Exfiltration"
+      ],
+      "references": [
+        "https://x.com/mwaski88/status/1775904383382802502",
+        "https://cybercorner.tech/common-oauth-apps-used-in-business-email-compromise/#Fastmail",
+        "https://www.fastmail.help/hc/en-us/articles/360060590593-Migrate-to-Fastmail-from-another-provider"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "231575bc-9f6c-4539-9241-5cfae696b630",
+      "name": "Foxmail",
+      "description": "Foxmail is a desktop email client. Observed consented in a business email compromise with the full set of legacy Exchange protocol scopes, enabling full mailbox synchronization.",
+      "tags": [
+        "BEC"
+      ],
+      "references": [],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "b1c4926a-5fb6-4aad-b920-709c957be148",
+      "name": "Horizon Tech",
+      "description": "Pulls email and contacts and sends phishing emails from the compromised mailbox.",
+      "tags": [
+        "BEC",
+        "persistence",
+        "spam",
+        "phishing",
+        "email abuse"
+      ],
+      "references": [],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "9af771d1-1288-43f0-91a6-adadcbd212b5",
+      "name": "Jotform",
+      "description": "Jotform is an online form and survey builder. Abused as a native phishing / spam vector after Microsoft 365 SSO consent.",
+      "tags": [
+        "BEC",
+        "spam",
+        "phishing"
+      ],
+      "references": [
+        "https://www.jotform.com",
+        "https://www.bleepingcomputer.com/news/security/the-rise-of-native-phishing-microsoft-365-apps-abused-in-attacks/"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "2ef68ccc-8a4d-42ff-ae88-2d7bb89ad139",
+      "name": "Mail_Backup",
+      "description": "Exports mailboxes for backup purposes; used by threat actors to exfiltrate email. This is the renamed successor to PerfectData Software.",
+      "tags": [],
+      "references": [
+        "https://cybercorner.tech/malicious-azure-application-perfectdata-software-and-office365-business-email-compromise/",
+        "https://darktrace.com/blog/how-abuse-of-perfectdata-software-may-create-a-perfect-storm-an-emerging-trend-in-account-takeovers",
+        "https://www.secureworks.com/blog/qr-phishing-leads-to-microsoft-365-account-compromise"
+      ],
+      "relatedAppIds": [
+        "ff8d92dc-3d82-41d6-bcbd-b9174d163620"
+      ]
+    },
+    {
+      "appId": "ff8d92dc-3d82-41d6-bcbd-b9174d163620",
+      "name": "Mail_Backup",
+      "description": "Exports mailboxes for backup purposes; used by threat actors to exfiltrate email. This is the renamed successor to PerfectData Software.",
+      "tags": [],
+      "references": [
+        "https://cybercorner.tech/malicious-azure-application-perfectdata-software-and-office365-business-email-compromise/",
+        "https://darktrace.com/blog/how-abuse-of-perfectdata-software-may-create-a-perfect-storm-an-emerging-trend-in-account-takeovers",
+        "https://www.secureworks.com/blog/qr-phishing-leads-to-microsoft-365-account-compromise"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "a245e8c0-b53c-4b67-9b45-751d1dff8e6b",
+      "name": "Newsletter Software Supermailer",
+      "description": "Bulk email sending software. Abused to send phishing / spam from a compromised mailbox.",
+      "tags": [],
+      "references": [
+        "https://www.huntress.com/blog/legitimate-apps-as-traitorware-for-persistent-microsoft-365-compromise"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "179d5108-412b-4c95-8e34-06786784ab39",
+      "name": "PostBox",
+      "description": "Desktop email client with full Microsoft 365 synchronization capabilities. Abused for mailbox exfiltration and persistence.",
+      "tags": [],
+      "references": [],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "4761b959-9780-4c2d-87a3-512b4638f767",
+      "name": "rclone",
+      "description": "rclone is a command-line program for managing files across cloud storage providers. Abused to bulk-download SharePoint Online / OneDrive content from a compromised tenant.",
+      "tags": [],
+      "references": [
+        "https://www.kroll.com/en/insights/publications/cyber/new-m365-business-email-compromise-attacks-with-rclone"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "caffae8c-0882-4c81-9a27-d1803af53a40",
+      "name": "SigParser",
+      "description": "SigParser scans emails, calendars, address books, spreadsheets and more to automatically generate profiles on the people and companies who have interacted with a business. Abused for address-book / contact harvesting.",
+      "tags": [],
+      "references": [
+        "https://sigparser.com/"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "946c777c-bc85-489e-b034-392389ae23d6",
+      "name": "Spike",
+      "description": "Spike is a conversational email client and team-collaboration app. Abused for mailbox exfiltration, persistence and phishing.",
+      "tags": [],
+      "references": [
+        "https://darktrace.com/blog/breakdown-of-a-multi-account-compromise-within-office-365"
+      ],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "1a9b8d93-0d60-4835-896f-83016de95ff5",
+      "name": "Teleforge Directory",
+      "description": "Used for business email compromise. Installed shortly after a breach and after an additional MFA authentication device was added; data was collected for roughly a week, after which fraudulent emails were sent.",
+      "tags": [
+        "BEC"
+      ],
+      "references": [],
+      "relatedAppIds": []
+    },
+    {
+      "appId": "497ac034-5120-4c1a-929a-0351f5c09918",
+      "name": "ZoomInfo Communitiez Login",
+      "description": "Service principal consented to when the 'My Connections' feature within ZoomInfo is used. This feature extracts address-book and other contact information from the victim account, enabling target discovery, exfiltration and targeted phishing.",
+      "tags": [
+        "Discovery",
+        "Exfiltration",
+        "Persistence",
+        "Phishing"
+      ],
+      "references": [
+        "https://cybercorner.tech/common-oauth-apps-used-in-business-email-compromise/#ZoomInfo"
+      ],
+      "relatedAppIds": [
+        "858d7e42-35f0-44b7-9033-df309239a47f"
+      ]
+    },
+    {
+      "appId": "858d7e42-35f0-44b7-9033-df309239a47f",
+      "name": "ZoomInfo Communitiez Login",
+      "description": "Service principal consented to when the 'My Connections' feature within ZoomInfo is used. This feature extracts address-book and other contact information from the victim account, enabling target discovery, exfiltration and targeted phishing.",
+      "tags": [
+        "Discovery",
+        "Exfiltration",
+        "Persistence",
+        "Phishing"
+      ],
+      "references": [
+        "https://cybercorner.tech/common-oauth-apps-used-in-business-email-compromise/#ZoomInfo"
+      ],
+      "relatedAppIds": []
+    }
+  ]
+}
