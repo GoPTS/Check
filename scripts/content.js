@@ -1927,10 +1927,33 @@ if (window.checkExtensionLoaded) {
   }
 
   /**
+   * Dataverse orgs (org.crm.dynamics.com, org.crm4.dynamics.com, ...) serve
+   * customer-uploaded HTML web resources. The dynamics.com exclusion would
+   * skip phishing scans for a Microsoft login clone hosted there.
+   * @param {string} url
+   * @returns {boolean}
+   */
+  function isCustomerDynamicsOrg(url) {
+    try {
+      const host = new URL(url).hostname;
+      return /(^|\.)crm\d*\.dynamics\.com$/i.test(host);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  /**
    * Check if domain should be excluded from phishing detection
    * Now includes both detection rules exclusions AND user-configured URL allowlist
    */
   function checkDomainExclusion(url) {
+    if (isCustomerDynamicsOrg(url)) {
+      logger.log(
+        `Customer Dynamics org is scanned despite dynamics.com exclusion: ${url}`
+      );
+      return checkUserUrlAllowlist(url);
+    }
+
     if (detectionRules?.exclusion_system?.domain_patterns) {
       const rulesExcluded =
         detectionRules.exclusion_system.domain_patterns.some((pattern) => {
