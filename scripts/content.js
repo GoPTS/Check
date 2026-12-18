@@ -1165,6 +1165,59 @@ if (window.checkExtensionLoaded) {
   }
 
   /**
+   * Microsoft login markers on a non-Microsoft origin with a credential field.
+   * Kept in sync with scripts/modules/aitm-origin.js.
+   */
+  function aitmOriginShouldBlock(pageSource, trustedHost, condition) {
+    if (!condition || typeof condition !== "object") {
+      return false;
+    }
+    if (condition.require_non_trusted_host && trustedHost) {
+      return false;
+    }
+
+    const source = typeof pageSource === "string" ? pageSource : "";
+    const markers = Array.isArray(condition.microsoft_source_markers)
+      ? condition.microsoft_source_markers
+      : [];
+    const minimum = Number(condition.minimum_marker_matches) || 3;
+    let matches = 0;
+
+    for (let i = 0; i < markers.length; i++) {
+      const marker = markers[i];
+      if (typeof marker !== "string" || marker.length === 0) {
+        continue;
+      }
+      let found = false;
+      try {
+        found = new RegExp(marker, "i").test(source);
+      } catch (error) {
+        found = source.toLowerCase().includes(marker.toLowerCase());
+      }
+      if (found) {
+        matches++;
+        if (matches >= minimum) {
+          break;
+        }
+      }
+    }
+
+    if (matches < minimum) {
+      return false;
+    }
+
+    if (condition.require_credential_input) {
+      const credentialInput =
+        /<input\b[^>]*\b(?:type\s*=\s*["']?(?:password|email)["']?|name\s*=\s*["']?(?:loginfmt|passwd|password)["']?)/i;
+      if (!credentialInput.test(source)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  /**
    * Run blocking rules from rule file
    */
   function runBlockingRules() {
@@ -1232,6 +1285,25 @@ if (window.checkExtensionLoaded) {
                 }
               }
               break;
+
+            case "aitm_origin_validation": {
+              const trustedHost =
+                isTrustedLoginDomain(location.href) ||
+                isMicrosoftDomain(location.href);
+              const aitmSource = document.documentElement?.outerHTML || "";
+              if (
+                aitmOriginShouldBlock(aitmSource, trustedHost, rule.condition)
+              ) {
+                ruleTriggered = true;
+                reason =
+                  rule.description ||
+                  "Microsoft login markers on a non-Microsoft origin";
+                logger.warn(
+                  `BLOCKING RULE TRIGGERED: ${rule.id}  ${rule.description} - ${reason}`
+                );
+              }
+              break;
+            }
 
             case "css_spoofing_validation":
               // Check: If page has Microsoft CSS patterns but posts to non-Microsoft domain
@@ -1312,6 +1384,104 @@ if (window.checkExtensionLoaded) {
         reason: "Blocking rules check failed - blocking for safety",
         error: error.message,
       };
+    }
+  }
+
+  /**
+   * Block login clones that keep Microsoft's visible sign-in copy but omit
+   * the DOM hooks required to be classified as a Microsoft logon page.
+   * @returns {Promise<boolean>} true when the page was blocked or warned
+   */
+  async function enforceAitmOriginBlock(protectionEnabled, isRerun) {
+    try {
+      const rules = detectionRules?.blocking_rules;
+      if (!Array.isArray(rules)) {
+        return false;
+      }
+
+      const pageSource = document.documentElement?.outerHTML || "";
+      const trustedHost =
+        isTrustedLoginDomain(location.href) || isMicrosoftDomain(location.href);
+      const rule = rules.find((candidate) => {
+        return (
+          candidate?.type === "aitm_origin_validation" &&
+          aitmOriginShouldBlock(pageSource, trustedHost, candidate.condition)
+        );
+      });
+      if (!rule) {
+        return false;
+      }
+
+      const reason =
+        rule.description ||
+        "Microsoft login markers on a non-Microsoft origin";
+      logger.error(`🛡️ AITM MARKERS ON UNTRUSTED ORIGIN: ${reason}`);
+
+      lastDetectionResult = {
+        verdict: "blocked",
+        isSuspicious: true,
+        isBlocked: protectionEnabled,
+        threats: [
+          {
+            type: "aitm-origin",
+            id: rule.id,
+            description: reason,
+            severity: rule.severity || "critical",
+          },
+        ],
+        reason: reason,
+        score: 0,
+        threshold: 85,
+        rule: rule,
+      };
+
+      if (protectionEnabled) {
+        showBlockingOverlay(reason, {
+          rule: rule,
+          threats: lastDetectionResult.threats,
+          score: 0,
+        });
+        disableFormSubmissions();
+        disableCredentialInputs();
+        stopDOMMonitoring();
+      } else {
+        showWarningBanner(`CRITICAL THREAT: ${reason}`, {
+          threats: lastDetectionResult.threats,
+          severity: "critical",
+        });
+        if (!isRerun) {
+          setupDOMMonitoring();
+          setupDynamicScriptMonitoring();
+        }
+      }
+
+      const redirectHostname = extractRedirectHostname(location.href);
+      const clientInfo = await extractClientInfo(location.href);
+      logProtectionEvent({
+        type: protectionEnabled ? "threat_blocked" : "threat_detected_no_action",
+        url: location.href,
+        reason: reason,
+        rule: rule.id,
+        severity: rule.severity || "critical",
+        protectionEnabled: protectionEnabled,
+        redirectTo: redirectHostname,
+        clientId: clientInfo.clientId,
+        clientSuspicious: clientInfo.isMalicious,
+        clientReason: clientInfo.reason,
+      });
+      sendCippReport({
+        type: "phishing_blocked",
+        url: location.href,
+        reason: reason,
+        rule: rule.id,
+        severity: rule.severity || "critical",
+        legitimate: false,
+        timestamp: new Date().toISOString(),
+      });
+      return true;
+    } catch (error) {
+      logger.warn("AiTM origin check failed:", error.message);
+      return false;
     }
   }
 
@@ -2673,6 +2843,12 @@ if (window.checkExtensionLoaded) {
         }
 
         return; // EXIT IMMEDIATELY - can't be phishing on excluded trusted domain
+      }
+
+      // Kits that strip idPartnerPL/loginfmt never reach isMicrosoftLogonPage().
+      // The aitm_origin_validation rule is the check written for that case.
+      if (await enforceAitmOriginBlock(protectionEnabled, isRerun)) {
+        return;
       }
 
       logger.log("❌ NON-TRUSTED ORIGIN - Continuing analysis");

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Block Microsoft 365 login clones that keep the visible sign-in copy ("Sign in to your account", "Sign-in options", "Can't access your account") and a credential field but omit `loginfmt` / `idPartnerPL`. The `aitm_origin_validation` rule was never executed, so those pages skipped credential blocking.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00

@@ -246,6 +246,32 @@
       },
       "action": "block",
       "severity": "critical"
+    },
+    {
+      "id": "aitm_microsoft_markers_off_origin",
+      "type": "aitm_origin_validation",
+      "description": "Block when Microsoft 365 login markers - structural (idPartnerPL, loginfmt, etc.) AND/OR durable visible-UX markers (img alt=\"Microsoft\", 'Sign-in options', 'No account? Create one', 'Can't access your account', 'Sign in to your account' title) - appear on a non-Microsoft origin with any credential input. Catches both AitM reverse-proxy kits and CSS-clone kits that strip canonical MS DOM hooks (which is what Quantum Route Redirect / Tycoon-2FA-style kits do).",
+      "condition": {
+        "microsoft_source_markers": [
+          "idPartnerPL",
+          "loginfmt",
+          "urlMsaSignUp",
+          "flowToken",
+          "aadcdn\\.msauth\\.net",
+          "aadcdn\\.msftauth\\.net",
+          "aadcdn\\.msftauthimages\\.net",
+          "<img[^>]+alt\\s*=\\s*[\"']Microsoft[\"']",
+          "Sign-in options",
+          "No account\\?\\s*Create one",
+          "Can[''']?t access your account",
+          "<title[^>]*>\\s*Sign in to your account\\s*</title>"
+        ],
+        "minimum_marker_matches": 3,
+        "require_credential_input": true,
+        "require_non_trusted_host": true
+      },
+      "action": "block",
+      "severity": "critical"
     }
   ],
   "allow_rules": [

@@ -1,3 +1,5 @@
+import { aitmOriginShouldBlock } from "./aitm-origin.js";
+
 /*
  * Core Rules Engine (Shared)
  * Purpose: Allow playground/offline analysis of pasted HTML using the SAME
@@ -8,7 +10,7 @@
  *  - Accepts raw HTML string (pageSource) and optional plain text (pageText) & URL
  *  - Processes phishing_indicators with context_required & additional_checks
  *  - Applies simplified blocking_rules where possible (form_action_validation,
- *    css_spoofing_validation, resource_validation approximated via string search)
+ *    css_spoofing_validation, resource_validation, aitm_origin_validation)
  *  - Returns a normalized evaluation object consistent with proposed PlaygroundEvaluation schema
  *
  * Unsupported (flagged in result.unsupported):
@@ -87,7 +89,8 @@ export function evaluatePageWithRules({
         rulesJson.blocking_rules,
         pageSource,
         safeText,
-        currentUrl
+        currentUrl,
+        isRulesTrustedHost(currentUrl, rulesJson)
       );
       result.blocking = blocking;
     } else {
@@ -275,7 +278,32 @@ function processPhishingIndicators(indicators, pageSource, pageText, url) {
   return { threats, score: totalScore };
 }
 
-function runBlockingRulesApprox(blockingRules, pageSource, pageText, url) {
+function isRulesTrustedHost(url, rulesJson) {
+  try {
+    const origin = new URL(url).origin;
+    const patterns = [
+      ...(rulesJson?.trusted_login_patterns || []),
+      ...(rulesJson?.microsoft_domain_patterns || []),
+    ];
+    return patterns.some((pattern) => {
+      try {
+        return new RegExp(pattern, "i").test(origin);
+      } catch (error) {
+        return false;
+      }
+    });
+  } catch (error) {
+    return false;
+  }
+}
+
+function runBlockingRulesApprox(
+  blockingRules,
+  pageSource,
+  pageText,
+  url,
+  trustedHost = false
+) {
   const triggered = [];
 
   for (const rule of blockingRules) {
@@ -313,6 +341,12 @@ function runBlockingRulesApprox(blockingRules, pageSource, pageText, url) {
               }
             }
             break;
+        }
+        case "aitm_origin_validation": {
+          if (aitmOriginShouldBlock(pageSource, trustedHost, rule.condition)) {
+            triggered.push({ id: rule.id, description: rule.description });
+          }
+          break;
         }
         case "css_spoofing_validation": {
           const cssIndicators = rule.condition?.css_indicators || [];
