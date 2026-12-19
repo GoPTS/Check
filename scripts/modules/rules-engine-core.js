@@ -43,6 +43,8 @@
  * });
  * console.log(result.finalDecision); // 'pass', 'warn', or 'block'
  */
+import "../code-driven-match.js";
+
 export function evaluatePageWithRules({
   rulesJson,
   pageSource,
@@ -141,11 +143,17 @@ function processPhishingIndicators(indicators, pageSource, pageText, url) {
 
   for (const ind of indicators) {
     try {
-      const pattern = new RegExp(ind.pattern, ind.flags || "i");
       let matches = false;
       let matchDetails = "";
       let snippet = "";
       let matchedFrom = ""; // source|text|url|additional
+      const matcher = globalThis.CheckRuleMatch;
+      const matchCtx = {
+        pageSource,
+        pageText,
+        url,
+        title: "",
+      };
 
       // Helper to build a highlighted snippet
       const buildSnippet = (source, regex) => {
@@ -186,19 +194,32 @@ function processPhishingIndicators(indicators, pageSource, pageText, url) {
         }
       };
 
-      // Attempt match against full pageSource
-      if (pattern.test(pageSource)) {
-        matches = true;
-        matchedFrom = "source";
-        snippet = buildSnippet(pageSource, pattern);
-      } else if (pattern.test(pageText)) {
-        matches = true;
-        matchedFrom = "text";
-        snippet = buildSnippet(pageText, pattern);
-      } else if (pattern.test(url)) {
-        matches = true;
-        matchedFrom = "url";
-        snippet = url;
+      const pattern =
+        typeof ind.pattern === "string" && ind.pattern.length > 0
+          ? new RegExp(ind.pattern, ind.flags || "i")
+          : null;
+
+      if (matcher?.matchIndicator) {
+        matches = matcher.matchIndicator(ind, matchCtx);
+        if (matches) {
+          matchedFrom = pattern ? "source" : "code_driven";
+          snippet = pattern ? buildSnippet(pageSource, pattern) : ind.id;
+        }
+      } else if (pattern) {
+        // Attempt match against full pageSource
+        if (pattern.test(pageSource)) {
+          matches = true;
+          matchedFrom = "source";
+          snippet = buildSnippet(pageSource, pattern);
+        } else if (pattern.test(pageText)) {
+          matches = true;
+          matchedFrom = "text";
+          snippet = buildSnippet(pageText, pattern);
+        } else if (pattern.test(url)) {
+          matches = true;
+          matchedFrom = "url";
+          snippet = url;
+        }
       }
 
       // additional_checks
