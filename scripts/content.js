@@ -118,6 +118,53 @@ if (window.checkExtensionLoaded) {
    * @param {string[]} patterns - Array of regex patterns
    * @returns {boolean} - True if URL matches any pattern
    */
+  function getRuleMatchContext(pageSource, pageText) {
+    return {
+      pageSource: pageSource || document.documentElement?.outerHTML || "",
+      pageText: pageText || document.body?.textContent || "",
+      url: window.location.href,
+      title: document.title || "",
+    };
+  }
+
+  function ruleElementFound(element, ctx) {
+    if (globalThis.CheckRuleMatch?.elementFound) {
+      return globalThis.CheckRuleMatch.elementFound(element, ctx);
+    }
+    try {
+      if (element.type === "source_content" && element.pattern) {
+        return new RegExp(element.pattern, "i").test(ctx.pageSource);
+      }
+      if (element.type === "css_pattern") {
+        return (element.patterns || []).some((pattern) =>
+          new RegExp(pattern, "i").test(ctx.pageSource)
+        );
+      }
+    } catch (_) {
+      return false;
+    }
+    return false;
+  }
+
+  function indicatorMatchesPage(indicator, ctx) {
+    if (globalThis.CheckRuleMatch?.matchIndicator) {
+      return globalThis.CheckRuleMatch.matchIndicator(indicator, ctx);
+    }
+    if (typeof indicator?.pattern !== "string" || indicator.pattern.length === 0) {
+      return false;
+    }
+    try {
+      const pattern = new RegExp(indicator.pattern, indicator.flags || "i");
+      return (
+        pattern.test(ctx.pageSource) ||
+        pattern.test(ctx.pageText) ||
+        pattern.test(ctx.url)
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
   function matchesAnyPattern(url, patterns) {
     if (!patterns || patterns.length === 0) return false;
 
@@ -479,27 +526,35 @@ if (window.checkExtensionLoaded) {
           `   Severity: ${indicator.severity} | Action: ${indicator.action}`
         );
 
-        const pattern = new RegExp(indicator.pattern, indicator.flags || "i");
+        const matchCtx = getRuleMatchContext(pageSource, pageText);
+        const pattern =
+          typeof indicator.pattern === "string" && indicator.pattern.length > 0
+            ? new RegExp(indicator.pattern, indicator.flags || "i")
+            : null;
 
         // Test against page source
         let matches = false;
         let matchLocation = "";
 
-        if (pattern.test(pageSource)) {
+        if (indicatorMatchesPage(indicator, matchCtx)) {
+          matches = true;
+          matchLocation = "rule matcher";
+          console.log(`   ✅ MATCH via shared rule matcher`);
+        } else if (pattern && pattern.test(pageSource)) {
           matches = true;
           matchLocation = "page source";
           const match = pageSource.match(pattern);
           console.log(`   ✅ MATCH in ${matchLocation}: "${match[0]}"`);
         }
         // Test against visible text
-        else if (pattern.test(pageText)) {
+        else if (pattern && pattern.test(pageText)) {
           matches = true;
           matchLocation = "page text";
           const match = pageText.match(pattern);
           console.log(`   ✅ MATCH in ${matchLocation}: "${match[0]}"`);
         }
         // Test against URL
-        else if (pattern.test(currentUrl)) {
+        else if (pattern && pattern.test(currentUrl)) {
           matches = true;
           matchLocation = "URL";
           const match = currentUrl.match(pattern);
@@ -863,6 +918,7 @@ if (window.checkExtensionLoaded) {
       const requirements = detectionRules.m365_detection_requirements;
       const pageSource = document.documentElement.outerHTML;
       const pageText = document.body?.textContent || "";
+      const matchCtx = getRuleMatchContext(pageSource, pageText);
 
       // Lower threshold - just need ANY Microsoft-related elements
       let totalWeight = 0;
@@ -875,27 +931,7 @@ if (window.checkExtensionLoaded) {
 
       for (const element of allElements) {
         try {
-          let found = false;
-
-          if (element.type === "source_content") {
-            const regex = new RegExp(element.pattern, "i");
-            found = regex.test(pageSource);
-          } else if (element.type === "css_pattern") {
-            found = element.patterns.some((pattern) => {
-              const regex = new RegExp(pattern, "i");
-              return regex.test(pageSource);
-            });
-          } else if (element.type === "url_pattern") {
-            found = element.patterns.some((pattern) => {
-              const regex = new RegExp(pattern, "i");
-              return regex.test(window.location.href);
-            });
-          } else if (element.type === "text_content") {
-            found = element.patterns.some((pattern) => {
-              const regex = new RegExp(pattern, "i");
-              return regex.test(pageText);
-            });
-          }
+          const found = ruleElementFound(element, matchCtx);
 
           if (found) {
             totalWeight += element.weight || 1;
@@ -918,19 +954,7 @@ if (window.checkExtensionLoaded) {
       // Check if any primary elements were found
       for (const element of primaryElements) {
         try {
-          let found = false;
-
-          if (element.type === "source_content") {
-            const regex = new RegExp(element.pattern, "i");
-            found = regex.test(pageSource);
-          } else if (element.type === "css_pattern") {
-            found = element.patterns.some((pattern) => {
-              const regex = new RegExp(pattern, "i");
-              return regex.test(pageSource);
-            });
-          }
-
-          if (found) {
+          if (ruleElementFound(element, matchCtx)) {
             foundPrimaryElements.push(element.id);
           }
         } catch (error) {
@@ -981,6 +1005,10 @@ if (window.checkExtensionLoaded) {
 
       const requirements = detectionRules.m365_detection_requirements;
       const pageSource = document.documentElement.outerHTML;
+      const matchCtx = getRuleMatchContext(
+        pageSource,
+        document.body?.textContent || ""
+      );
 
       // Store the page source for debugging purposes
       lastScannedPageSource = pageSource;
@@ -1000,47 +1028,36 @@ if (window.checkExtensionLoaded) {
 
       for (const element of allElements) {
         try {
-          let found = false;
+          let found = ruleElementFound(element, matchCtx);
 
-          if (element.type === "source_content") {
-            const regex = new RegExp(element.pattern, "i");
-            found = regex.test(pageSource);
-          } else if (element.type === "css_pattern") {
-            // Check for CSS patterns in the page source
-            found = element.patterns.some((pattern) => {
-              const regex = new RegExp(pattern, "i");
-              return regex.test(pageSource);
-            });
-
+          if (!found && element.type === "css_pattern") {
             // Also check external stylesheets if not found in page source
-            if (!found) {
-              try {
-                const styleSheets = Array.from(document.styleSheets);
-                found = styleSheets.some((sheet) => {
-                  try {
-                    if (sheet.cssRules) {
-                      const cssText = Array.from(sheet.cssRules)
-                        .map((rule) => rule.cssText)
-                        .join(" ");
-                      return element.patterns.some((pattern) => {
-                        const regex = new RegExp(pattern, "i");
-                        return regex.test(cssText);
-                      });
-                    }
-                  } catch (corsError) {
-                    // CORS blocked - check stylesheet URL for Microsoft patterns
-                    if (sheet.href && element.id === "ms_external_css") {
-                      const regex = new RegExp(element.patterns[0], "i");
-                      return regex.test(sheet.href);
-                    }
+            try {
+              const styleSheets = Array.from(document.styleSheets);
+              found = styleSheets.some((sheet) => {
+                try {
+                  if (sheet.cssRules) {
+                    const cssText = Array.from(sheet.cssRules)
+                      .map((rule) => rule.cssText)
+                      .join(" ");
+                    return element.patterns.some((pattern) => {
+                      const regex = new RegExp(pattern, "i");
+                      return regex.test(cssText);
+                    });
                   }
-                  return false;
-                });
-              } catch (stylesheetError) {
-                logger.debug(
-                  `Could not check stylesheets for ${element.id}: ${stylesheetError.message}`
-                );
-              }
+                } catch (corsError) {
+                  // CORS blocked - check stylesheet URL for Microsoft patterns
+                  if (sheet.href && element.id === "ms_external_css") {
+                    const regex = new RegExp(element.patterns[0], "i");
+                    return regex.test(sheet.href);
+                  }
+                }
+                return false;
+              });
+            } catch (stylesheetError) {
+              logger.debug(
+                `Could not check stylesheets for ${element.id}: ${stylesheetError.message}`
+              );
             }
           }
 
@@ -1385,12 +1402,14 @@ if (window.checkExtensionLoaded) {
       if (detectionRules?.phishing_indicators) {
         for (const indicator of detectionRules.phishing_indicators) {
           try {
-            const pattern = new RegExp(
-              indicator.pattern,
-              indicator.flags || "i"
-            );
+            const matched = indicatorMatchesPage(indicator, {
+              pageSource: code,
+              pageText: code,
+              url: window.location.href,
+              title: document.title || "",
+            });
 
-            if (pattern.test(code)) {
+            if (matched) {
               const threat = {
                 id: indicator.id,
                 category: indicator.category,
@@ -1500,6 +1519,10 @@ if (window.checkExtensionLoaded) {
                 try {
                   let matches = false;
                   let matchDetails = "";
+
+                  if (typeof indicator.pattern !== "string" || indicator.pattern.length === 0) {
+                    continue;
+                  }
 
                   const pattern = new RegExp(indicator.pattern, indicator.flags || "i");
 
@@ -1674,15 +1697,27 @@ if (window.checkExtensionLoaded) {
       const PROCESSING_TIMEOUT = 5000; // Standard timeout
       let processedCount = 0;
 
+      // Code-driven remote indicators have no regex pattern. A worker that
+      // compiles `new RegExp(undefined)` matches every page, so evaluate those
+      // rules on the main thread with the shared matcher instead.
+      const needsMainThreadMatcher = detectionRules.phishing_indicators.some(
+        (indicator) =>
+          indicator.code_driven ||
+          typeof indicator.pattern !== "string" ||
+          indicator.pattern.length === 0
+      );
+
       // Try Web Worker for background processing first
       logger.log(`⏱️ PERF: Attempting background processing with Web Worker`);
       try {
-        const backgroundResult = await processPhishingIndicatorsInBackground(
-          detectionRules.phishing_indicators,
-          pageSource,
-          pageText,
-          currentUrl
-        );
+        const backgroundResult = needsMainThreadMatcher
+          ? null
+          : await processPhishingIndicatorsInBackground(
+              detectionRules.phishing_indicators,
+              pageSource,
+              pageText,
+              currentUrl
+            );
 
         if (
           backgroundResult &&
@@ -1772,26 +1807,11 @@ if (window.checkExtensionLoaded) {
               try {
                 let matches = false;
                 let matchDetails = "";
+                const matchCtx = getRuleMatchContext(pageSource, pageText);
 
-                const pattern = new RegExp(
-                  indicator.pattern,
-                  indicator.flags || "i"
-                );
-
-                // Test against page source
-                if (pattern.test(pageSource)) {
+                if (indicatorMatchesPage(indicator, matchCtx)) {
                   matches = true;
-                  matchDetails = "page source";
-                }
-                // Test against visible text
-                else if (pattern.test(pageText)) {
-                  matches = true;
-                  matchDetails = "page text";
-                }
-                // Test against URL
-                else if (pattern.test(currentUrl)) {
-                  matches = true;
-                  matchDetails = "URL";
+                  matchDetails = "rule matcher";
                 }
 
                 // Handle additional_checks
@@ -2723,6 +2743,42 @@ if (window.checkExtensionLoaded) {
         logger.log(
           "⚠️ Microsoft elements detected but not full login page - checking for phishing indicators"
         );
+
+        // Credential forms on Microsoft-marked pages must still be blocked even
+        // when the page misses the full logon-classification thresholds.
+        const earlyBlockingResult = runBlockingRules();
+        if (earlyBlockingResult.shouldBlock) {
+          const reason = earlyBlockingResult.reason;
+          lastDetectionResult = {
+            verdict: "blocked",
+            isSuspicious: true,
+            isBlocked: protectionEnabled,
+            threats: [
+              {
+                type: "phishing-detected",
+                description: reason,
+              },
+            ],
+            reason: reason,
+            score: 0,
+            threshold: earlyBlockingResult.threshold || 85,
+            rule: earlyBlockingResult.rule,
+          };
+
+          if (protectionEnabled) {
+            showBlockingOverlay(reason, earlyBlockingResult);
+            disableFormSubmissions();
+            disableCredentialInputs();
+            stopDOMMonitoring();
+          } else {
+            showWarningBanner(`THREAT DETECTED: ${reason}`, earlyBlockingResult);
+            if (!isRerun) {
+              setupDOMMonitoring();
+              setupDynamicScriptMonitoring();
+            }
+          }
+          return;
+        }
 
         // Only run phishing indicators when Microsoft elements are present
         // This catches attempts that mimic Microsoft but still contain threats

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Remote detection rules that use `code_driven` indicators are evaluated by their rule logic. Missing regex patterns are no longer compiled as an empty expression that matches every page.
+- Pages that already show Microsoft login markers now run credential-form blocking even when they miss the full logon-classification thresholds.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00
