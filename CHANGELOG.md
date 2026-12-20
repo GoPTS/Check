@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### fix: protect tabs that were already open during install
+- Register install and startup listeners during service-worker construction, then inject the content script into existing tabs so a Microsoft 365 login clone that is already open is scanned without requiring a reload.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00

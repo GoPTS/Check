@@ -325,6 +325,10 @@ class CheckBackground {
       logger.log("CheckBackground.constructor: registering message handlers");
     }
     this.setupMessageHandlers();
+    // onInstalled/onStartup must be registered synchronously. If they wait for
+    // async initialize(), Chrome can dispatch the install event first and tabs
+    // that were already open never receive the content script.
+    this.setupEventListeners();
     if (!globalThis.checkBackgroundInstance) {
       logger.log("CheckBackground.constructor: message handlers registered");
     }
@@ -796,6 +800,8 @@ class CheckBackground {
       level: "info",
       enabled: true,
     });
+    // Session restore can revive a phishing tab without a fresh navigation.
+    await this.injectContentScriptsIntoOpenTabs();
   }
 
   async handleInstalled(details) {
@@ -815,6 +821,10 @@ class CheckBackground {
       // Handle extension updates
       await safe(this.configManager.migrateConfig(details.previousVersion));
     }
+
+    // Manifest content scripts only run on later navigations. Tabs that were
+    // already open during install/update would otherwise stay unprotected.
+    await this.injectContentScriptsIntoOpenTabs();
   }
 
   async handleTabUpdate(tabId, changeInfo, tab) {
@@ -1611,12 +1621,34 @@ class CheckBackground {
 
       await safe(
         chrome.scripting.executeScript({
-          target: { tabId },
+          target: { tabId, allFrames: true },
           files: ["scripts/content.js"],
+        })
+      );
+      await safe(
+        chrome.scripting.insertCSS({
+          target: { tabId, allFrames: true },
+          files: ["styles/content.css"],
         })
       );
     } catch (error) {
       logger.error("Check: Failed to inject content script:", error);
+    }
+  }
+
+  async injectContentScriptsIntoOpenTabs() {
+    try {
+      const tabs = (await safe(chrome.tabs.query({}))) || [];
+      await Promise.allSettled(
+        tabs.map((tab) =>
+          tab?.id != null ? this.injectContentScript(tab.id) : Promise.resolve()
+        )
+      );
+    } catch (error) {
+      logger.error(
+        "Check: Failed to inject content scripts into open tabs:",
+        error
+      );
     }
   }
 
