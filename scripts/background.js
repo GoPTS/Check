@@ -7,6 +7,7 @@
 import { ConfigManager } from "./modules/config-manager.js";
 import { PolicyManager } from "./modules/policy-manager.js";
 import { DetectionRulesManager } from "./modules/detection-rules-manager.js";
+import { shouldScanOpaqueDocument } from "./modules/opaque-document.js";
 import logger from "./utils/logger.js";
 import { store as storeLog } from "./utils/background-logger.js";
 
@@ -825,6 +826,14 @@ class CheckBackground {
       const latest = await safe(chrome.tabs.get(tabId));
       if (!latest || latest.url !== (tab?.url || changeInfo.url)) return; // stale event
 
+      // blob:/filesystem: pages do not match the manifest content-script
+      // patterns. Debounced tab updates often surface only status=complete,
+      // so inject here even when changeInfo.url is missing.
+      const documentUrl = latest.url || tab?.url || changeInfo.url;
+      if (shouldScanOpaqueDocument(changeInfo, documentUrl)) {
+        await this.injectContentScript(tabId);
+      }
+
       // CyberDrain integration - Handle URL changes and set badges
       if (changeInfo.status === "complete" && tab?.url) {
         const urlBasedVerdict = this.verdictForUrl(tab.url);
@@ -1609,6 +1618,12 @@ class CheckBackground {
         return;
       }
 
+      await safe(
+        chrome.scripting.insertCSS({
+          target: { tabId },
+          files: ["styles/content.css"],
+        })
+      );
       await safe(
         chrome.scripting.executeScript({
           target: { tabId },
