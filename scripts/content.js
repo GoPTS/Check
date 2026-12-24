@@ -24,6 +24,7 @@ if (window.checkExtensionLoaded) {
   let domObserver = null;
   let lastScanTime = 0;
   let scanCount = 0;
+  let cooldownRetryTimer = null;
   let lastDetectionResult = null; // Store last detection analysis
   let lastScannedPageSource = null; // Store the page source from the last scan
   let lastPageSourceScanTime = 0; // When the page source was captured
@@ -2400,8 +2401,23 @@ if (window.checkExtensionLoaded) {
       // Rate limiting for DOM change re-runs
       if (isRerun) {
         const now = Date.now();
-        if (now - lastScanTime < SCAN_COOLDOWN || scanCount >= MAX_SCANS) {
-          logger.debug("Scan rate limited or max scans reached");
+        if (scanCount >= MAX_SCANS) {
+          logger.debug("Max scans reached");
+          return;
+        }
+        const elapsed = now - lastScanTime;
+        if (elapsed < SCAN_COOLDOWN) {
+          // Dropping the rerun loses the mutation that requested it. The DOM
+          // observer waits 1000ms, so a login form inserted within 200ms of the
+          // previous scan would otherwise never be analyzed.
+          const wait = SCAN_COOLDOWN - elapsed;
+          logger.debug(`Scan rate limited, retrying in ${wait}ms`);
+          if (!cooldownRetryTimer) {
+            cooldownRetryTimer = setTimeout(() => {
+              cooldownRetryTimer = null;
+              runProtection(true);
+            }, wait);
+          }
           return;
         }
         lastScanTime = now;
@@ -4952,6 +4968,10 @@ if (window.checkExtensionLoaded) {
   window.addEventListener("beforeunload", () => {
     try {
       stopDOMMonitoring();
+      if (cooldownRetryTimer) {
+        clearTimeout(cooldownRetryTimer);
+        cooldownRetryTimer = null;
+      }
       protectionActive = false;
     } catch (error) {
       logger.error("Cleanup failed:", error.message);
