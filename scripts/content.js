@@ -2334,7 +2334,7 @@ if (window.checkExtensionLoaded) {
   /**
    * Main protection logic following CORRECTED specification
    */
-  async function runProtection(isRerun = false) {
+  async function runProtection(isRerun = false, options = {}) {
     try {
       logger.log(
         `🚀 Starting protection analysis ${isRerun ? "(re-run)" : "(initial)"}`
@@ -2400,7 +2400,21 @@ if (window.checkExtensionLoaded) {
       // Rate limiting for DOM change re-runs
       if (isRerun) {
         const now = Date.now();
-        if (now - lastScanTime < SCAN_COOLDOWN || scanCount >= MAX_SCANS) {
+        const credentialControlAdded = options.credentialControlAdded === true;
+        const allowRescan =
+          typeof CheckDomMonitorPolicy !== "undefined"
+            ? CheckDomMonitorPolicy.shouldAllowDomRescan({
+                scanCount,
+                maxScans: MAX_SCANS,
+                lastScanTime,
+                now,
+                cooldownMs: SCAN_COOLDOWN,
+                credentialControlAdded,
+              })
+            : credentialControlAdded ||
+              (scanCount < MAX_SCANS && now - lastScanTime >= SCAN_COOLDOWN);
+
+        if (!allowRescan) {
           logger.debug("Scan rate limited or max scans reached");
           return;
         }
@@ -3723,9 +3737,21 @@ if (window.checkExtensionLoaded) {
         try {
           let shouldRerun = false;
           let newElementsAdded = false;
+          const credentialControlAdded =
+            typeof CheckDomMonitorPolicy !== "undefined"
+              ? CheckDomMonitorPolicy.mutationsAddCredentialControl(mutations)
+              : false;
+
+          if (credentialControlAdded) {
+            shouldRerun = true;
+            logger.debug(
+              "DOM change detected: credential control added - triggering re-scan"
+            );
+          }
 
           // Check if any significant changes occurred
           for (const mutation of mutations) {
+            if (shouldRerun) break;
             if (mutation.type === "childList") {
               // Check for added forms, inputs, or scripts
               for (const node of mutation.addedNodes) {
@@ -3832,8 +3858,20 @@ if (window.checkExtensionLoaded) {
           }
 
           if (shouldRerun && !showingBanner) {
-            // Check scan rate limiting
-            if (scanCount >= MAX_SCANS) {
+            const allowRescan =
+              typeof CheckDomMonitorPolicy !== "undefined"
+                ? CheckDomMonitorPolicy.shouldAllowDomRescan({
+                    scanCount,
+                    maxScans: MAX_SCANS,
+                    lastScanTime,
+                    now: Date.now(),
+                    cooldownMs: 0,
+                    credentialControlAdded,
+                  })
+                : credentialControlAdded || scanCount < MAX_SCANS;
+
+            // Check scan rate limiting, but never ignore newly inserted credential UI
+            if (!allowRescan) {
               logger.log(
                 "🛑 Maximum scans reached for this page, ignoring DOM changes"
               );
@@ -3848,7 +3886,7 @@ if (window.checkExtensionLoaded) {
             );
             // Enhanced debounce delay from 500ms to 1000ms for performance
             setTimeout(() => {
-              runProtection(true);
+              runProtection(true, { credentialControlAdded });
             }, 1000);
           } else if (showingBanner) {
             logger.debug(
@@ -3892,11 +3930,13 @@ if (window.checkExtensionLoaded) {
         }
       }, 2000);
 
-      // Stop monitoring after 30 seconds to prevent resource drain
+      // Stop the fallback poll after 30 seconds, but keep the DOM observer
+      // alive so a login clone inserted later is still scanned.
       setTimeout(() => {
         clearInterval(checkInterval);
-        stopDOMMonitoring();
-        logger.log("🛑 DOM monitoring timeout reached - stopping");
+        logger.log(
+          "DOM fallback polling timeout reached - observer still active"
+        );
       }, 30000);
     } catch (error) {
       logger.error("Failed to set up DOM monitoring:", error.message);
