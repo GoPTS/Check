@@ -167,6 +167,42 @@ if (window.checkExtensionLoaded) {
     }
   }
 
+  function customerPublishedMsHostApi() {
+    return globalThis.CheckCustomerPublishedMsHost || null;
+  }
+
+  function isCustomerPublishedMicrosoftHost(url) {
+    const api = customerPublishedMsHostApi();
+    if (api) return api.isCustomerPublishedMicrosoftHost(url);
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      return (
+        host === "forms.office.com" ||
+        host === "forms.cloud.microsoft" ||
+        host === "forms.microsoft.com" ||
+        host === "sway.office.com" ||
+        host === "sway.cloud.microsoft" ||
+        host === "sway.microsoft.com"
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function pageCollectsCredentials(doc) {
+    const api = customerPublishedMsHostApi();
+    if (api) return api.pageCollectsCredentials(doc);
+    if (!doc || !doc.querySelector) return false;
+    if (doc.querySelector('input[type="password"]')) return true;
+    const text = String(doc.body?.innerText || doc.body?.textContent || "");
+    return (
+      /\b(password|passwd)\b/i.test(text) &&
+      !!doc.querySelector(
+        'input[type="text"], input:not([type]), textarea, input[type="email"]'
+      )
+    );
+  }
+
   // Conditional logger that respects developer console logging setting
   const logger = {
     log: (...args) => {
@@ -2627,8 +2663,12 @@ if (window.checkExtensionLoaded) {
         return; // EXIT IMMEDIATELY - can't be phishing on trusted domain
       }
 
-      // Check for general Microsoft domains (non-login pages)
-      if (isMicrosoftDomain(window.location.href)) {
+      // Check for general Microsoft domains (non-login pages).
+      // Forms and Sway are customer-published, so they must not use this fast path.
+      if (
+        isMicrosoftDomain(window.location.href) &&
+        !isCustomerPublishedMicrosoftHost(window.location.href)
+      ) {
         logger.log(
           "ℹ️ MICROSOFT DOMAIN (NON-LOGIN) - No phishing scan needed, no badge shown"
         );
@@ -2648,6 +2688,65 @@ if (window.checkExtensionLoaded) {
         // Don't show any badge for general Microsoft pages
         // Just exit silently - these are legitimate but not login pages
         return; // EXIT - legitimate Microsoft domain, no scanning needed
+      }
+
+      // Customer-published Microsoft hosts can collect passwords directly.
+      if (
+        isCustomerPublishedMicrosoftHost(window.location.href) &&
+        pageCollectsCredentials(document)
+      ) {
+        const reason =
+          "Credential collection on a customer-published Microsoft Forms or Sway page";
+        logger.error(`🛡️ ANALYSIS: Page should be BLOCKED - ${reason}`);
+
+        lastDetectionResult = {
+          verdict: "blocked",
+          isSuspicious: true,
+          isBlocked: protectionEnabled,
+          threats: [
+            {
+              type: "phishing-detected",
+              description: reason,
+            },
+          ],
+          reason: reason,
+          score: 0,
+          threshold: 85,
+        };
+
+        if (protectionEnabled) {
+          showBlockingOverlay(reason, lastDetectionResult);
+          disableFormSubmissions();
+          disableCredentialInputs();
+          stopDOMMonitoring();
+        } else {
+          showWarningBanner(`THREAT DETECTED: ${reason}`, lastDetectionResult);
+          if (!isRerun) {
+            setupDOMMonitoring();
+            setupDynamicScriptMonitoring();
+          }
+        }
+
+        logProtectionEvent({
+          type: protectionEnabled
+            ? "threat_blocked"
+            : "threat_detected_no_action",
+          url: location.href,
+          reason: reason,
+          severity: "critical",
+          protectionEnabled: protectionEnabled,
+        });
+
+        sendCippReport({
+          type: "phishing_blocked",
+          url: location.href,
+          reason: reason,
+          severity: "critical",
+          legitimate: false,
+          timestamp: new Date().toISOString(),
+        });
+
+        return;
       }
 
       // Step 3: Check for domain exclusion (trusted domains) - same level as Microsoft domains
