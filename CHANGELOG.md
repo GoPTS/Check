@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Scan Microsoft Forms and Sway credential pages
+- Customer-published hosts (`forms.office.com`, `forms.cloud.microsoft`, `sway.office.com`, `sway.cloud.microsoft`) no longer skip phishing checks as generic Microsoft domains.
+- Pages on those hosts that collect passwords are blocked.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00
