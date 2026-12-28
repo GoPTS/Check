@@ -1612,6 +1612,13 @@ class CheckBackground {
       await safe(
         chrome.scripting.executeScript({
           target: { tabId },
+          files: ["scripts/credential-hold.js"],
+          world: "MAIN",
+        })
+      );
+      await safe(
+        chrome.scripting.executeScript({
+          target: { tabId },
           files: ["scripts/content.js"],
         })
       );

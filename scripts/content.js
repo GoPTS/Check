@@ -2335,6 +2335,8 @@ if (window.checkExtensionLoaded) {
    * Main protection logic following CORRECTED specification
    */
   async function runProtection(isRerun = false) {
+    let keepCredentialHold = false;
+    let skipCredentialRelease = false;
     try {
       logger.log(
         `🚀 Starting protection analysis ${isRerun ? "(re-run)" : "(initial)"}`
@@ -2394,6 +2396,7 @@ if (window.checkExtensionLoaded) {
       // Prevent excessive runs but allow re-runs for DOM changes
       if (protectionActive && !isRerun) {
         logger.debug("Protection already active");
+        skipCredentialRelease = true;
         return;
       }
 
@@ -2765,6 +2768,7 @@ if (window.checkExtensionLoaded) {
               logger.error(
                 "🛡️ PROTECTION ACTIVE: Blocking page due to critical phishing indicators"
               );
+              keepCredentialHold = true;
               showBlockingOverlay(reason, {
                 threats: criticalThreats,
                 score: phishingResult.score,
@@ -2867,6 +2871,7 @@ if (window.checkExtensionLoaded) {
                 logger.error(
                   "🛡️ PROTECTION ACTIVE: Blocking page due to escalated warning threats"
                 );
+                keepCredentialHold = true;
                 showBlockingOverlay(reason, {
                   threats: warningThreats,
                   score: phishingResult.score,
@@ -3145,6 +3150,7 @@ if (window.checkExtensionLoaded) {
             "🛡️ PROTECTION ACTIVE: Blocking page - redirecting to blocking page"
           );
           // Redirect to actual blocking page when protection is enabled
+          keepCredentialHold = true;
           showBlockingOverlay(blockingResult.reason, blockingResult);
           disableFormSubmissions();
           disableCredentialInputs();
@@ -3242,6 +3248,7 @@ if (window.checkExtensionLoaded) {
           logger.error(
             "🛡️ PROTECTION ACTIVE: Blocking due to critical detection rule"
           );
+          keepCredentialHold = true;
           showBlockingOverlay(reason, {
             threats: criticalBlockingRules.map((rule) => ({
               description: rule.description,
@@ -3361,6 +3368,7 @@ if (window.checkExtensionLoaded) {
           logger.error(
             "🛡️ PROTECTION ACTIVE: Blocking page due to critical phishing indicators"
           );
+          keepCredentialHold = true;
           showBlockingOverlay(reason, {
             threats: criticalThreats,
             score: phishingResult.score,
@@ -3441,6 +3449,7 @@ if (window.checkExtensionLoaded) {
             logger.error(
               "🛡️ PROTECTION ACTIVE: Blocking due to very low detection score"
             );
+            keepCredentialHold = true;
             showBlockingOverlay(reason, {
               threats: [{ description: reason, severity: "high" }],
               score: detectionResult.score,
@@ -3532,6 +3541,7 @@ if (window.checkExtensionLoaded) {
             logger.error(
               "🛡️ PROTECTION ACTIVE: Blocking page due to high threat"
             );
+            keepCredentialHold = true;
             showBlockingOverlay(reason, lastDetectionResult);
             disableFormSubmissions();
             disableCredentialInputs();
@@ -3696,6 +3706,10 @@ if (window.checkExtensionLoaded) {
         }
       } catch (fallbackError) {
         logger.error("Even fallback protection failed:", fallbackError.message);
+      }
+    } finally {
+      if (!keepCredentialHold && !skipCredentialRelease) {
+        releaseCredentialHold();
       }
     }
   }
@@ -4739,26 +4753,58 @@ if (window.checkExtensionLoaded) {
   function initializeProtection() {
     try {
       logger.log("Initializing Check");
+      markCredentialHold();
 
       // Setup console capture early to catch all logs
       setupConsoleCapture();
 
-      // Apply branding colors first
-      applyBrandingColors();
+      const startWhenReady = () => {
+        // Apply branding colors once the document can accept them
+        applyBrandingColors();
 
-      // Setup dynamic script monitoring early to catch any immediate script execution
-      setupDynamicScriptMonitoring();
+        // Setup dynamic script monitoring early to catch any immediate script execution
+        setupDynamicScriptMonitoring();
+        setTimeout(runProtection, 100); // Small delay to ensure DOM is stable
+      };
 
       if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", () => {
-          setTimeout(runProtection, 100); // Small delay to ensure DOM is stable
-        });
+        document.addEventListener("DOMContentLoaded", startWhenReady);
       } else {
-        // DOM already ready
-        setTimeout(runProtection, 100);
+        startWhenReady();
       }
     } catch (error) {
       logger.error("Failed to initialize protection:", error.message);
+      releaseCredentialHold();
+    }
+  }
+
+  function releaseCredentialHold() {
+    try {
+      if (document.documentElement) {
+        document.documentElement.setAttribute(
+          "data-check-credential-hold",
+          "0"
+        );
+      }
+    } catch (_) {
+      // Ignore release failures; the MAIN-world hold times out.
+    }
+  }
+
+  function markCredentialHold() {
+    try {
+      if (
+        document.documentElement &&
+        document.documentElement.getAttribute("data-check-credential-hold") !==
+          "0"
+      ) {
+        document.documentElement.setAttribute(
+          "data-check-credential-hold",
+          "1"
+        );
+      }
+    } catch (_) {
+      // Ignore hold-marker failures.
     }
   }
 
