@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### fix: hold credential fields until the first phishing scan finishes
+- Inject a MAIN-world credential hold at `document_start` so page scripts cannot read or submit autofilled passwords before Check completes its scan.
+- Release the hold after a trusted, excluded, warning, or clean verdict. Keep holding when the page is blocked.
+
 ### d02e0d1 - Merge branch 'main' of https://github.com/CyberDrain/ProjectX
 - Contributor: John Duprey
 - Date: 2025-08-29T14:27:08+02:00
