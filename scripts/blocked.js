@@ -3,6 +3,24 @@
  * Handles URL defanging, branding, and user interactions for blocked pages
  */
 
+const BLOCKED_SEVERITIES = new Set(["critical", "high", "medium", "low"]);
+
+function escapeHtml(text) {
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function safeSeverity(severity) {
+  const normalized = String(severity || "")
+    .trim()
+    .toLowerCase();
+  return BLOCKED_SEVERITIES.has(normalized) ? normalized : "";
+}
+
 // Parse URL parameters to get block details with enhanced defanging
 function parseUrlParams() {
   console.log("parseUrlParams called");
@@ -727,7 +745,7 @@ function populateTechnicalDetails(details) {
   // Find highest severity
   if (phishingIndicators.length > 0) {
     const severities = phishingIndicators
-      .map((t) => t.severity)
+      .map((t) => safeSeverity(t.severity))
       .filter((s) => s);
     console.log("Severities found:", severities);
     if (severities.length > 0) {
@@ -799,9 +817,9 @@ function populatePhishingIndicatorsList(indicators, details) {
         indicatorText = nonSummaryThreats
           .map(
             (threat) =>
-              `• ${threat.id || threat.type || "Indicator"}: ${
+              `• ${escapeHtml(threat.id || threat.type || "Indicator")}: ${escapeHtml(
                 threat.description
-              }`
+              )}`
           )
           .join("<br>");
       }
@@ -814,13 +832,13 @@ function populatePhishingIndicatorsList(indicators, details) {
   // Create formatted list of indicators
   const indicatorHTML = indicators
     .map((indicator) => {
-      const id = indicator.id || indicator.type || "Unknown";
-      const description =
-        indicator.description || indicator.reason || "Detected";
-      const severity = indicator.severity
-        ? ` <span class="tech-badge ${
-            indicator.severity
-          }" style="margin-left: 8px;">${indicator.severity.toUpperCase()}</span>`
+      const id = escapeHtml(indicator.id || indicator.type || "Unknown");
+      const description = escapeHtml(
+        indicator.description || indicator.reason || "Detected"
+      );
+      const normalizedSeverity = safeSeverity(indicator.severity);
+      const severity = normalizedSeverity
+        ? ` <span class="tech-badge ${normalizedSeverity}" style="margin-left: 8px;">${normalizedSeverity.toUpperCase()}</span>`
         : "";
 
       return `<div style="margin-bottom: 8px; padding: 6px; background: #f9fafb; border-radius: 4px; border-left: 3px solid #f77f00;">
