@@ -1552,15 +1552,10 @@ class CheckPopup {
       return;
     }
 
-    const content = this.pageSourceContent;
-    const regex = new RegExp(
-      searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-      "gi"
-    );
-    const highlightedContent = content.replace(
-      regex,
-      (match) => `<span class="source-highlight">${match}</span>`
-    );
+    const highlighter = window.CheckSourceHighlight;
+    const highlightedContent = highlighter
+      ? highlighter.highlightSourceSearch(this.pageSourceContent, searchTerm)
+      : this.escapeHtml(this.pageSourceContent);
 
     this.elements.sourceDisplay.innerHTML = highlightedContent;
   }
