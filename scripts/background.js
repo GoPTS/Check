@@ -7,6 +7,11 @@
 import { ConfigManager } from "./modules/config-manager.js";
 import { PolicyManager } from "./modules/policy-manager.js";
 import { DetectionRulesManager } from "./modules/detection-rules-manager.js";
+import {
+  isAboutBlankUrl,
+  shouldInjectContentScript as shouldInjectIntoTabUrl,
+  shouldInjectOnTabUpdate,
+} from "./modules/tab-injection.js";
 import logger from "./utils/logger.js";
 import { store as storeLog } from "./utils/background-logger.js";
 
@@ -873,16 +878,15 @@ class CheckBackground {
         }
       }
 
-      if (!changeInfo.url) return;
-
-      // Simple URL analysis without DetectionEngine
-      const shouldInjectContentScript = this.shouldInjectContentScript(
-        changeInfo.url
-      );
-
-      if (shouldInjectContentScript) {
+      // Inject on URL changes, and re-inject into about:blank after document.write().
+      if (
+        shouldInjectOnTabUpdate(changeInfo, latest.url) ||
+        (changeInfo.url && this.shouldInjectContentScript(changeInfo.url))
+      ) {
         await this.injectContentScript(tabId);
       }
+
+      if (!changeInfo.url && !isAboutBlankUrl(latest.url)) return;
 
       // Log URL access for audit purposes - fire-and-log pattern
       queueMicrotask(() => this.logUrlAccess(tab.url, tabId).catch(() => {}));
@@ -1584,24 +1588,14 @@ class CheckBackground {
         return;
       }
 
-      let protocol;
       try {
-        protocol = new URL(url).protocol;
+        new URL(url);
       } catch {
         logger.warn("Check: Invalid URL, skipping content script:", url);
         return;
       }
 
-      const disallowed = [
-        "chrome:",
-        "edge:",
-        "about:",
-        "chrome-extension:",
-        "moz-extension:",
-        "devtools:",
-      ];
-
-      if (disallowed.includes(protocol)) {
+      if (!shouldInjectIntoTabUrl(url)) {
         logger.warn(
           "Check: Skipping content script injection for disallowed URL:",
           url
@@ -1836,30 +1830,7 @@ class CheckBackground {
 
   // Helper method for content script injection decision
   shouldInjectContentScript(url) {
-    try {
-      const urlObj = new URL(url);
-      const protocol = urlObj.protocol;
-
-      // Skip disallowed protocols
-      const disallowed = [
-        "chrome:",
-        "edge:",
-        "about:",
-        "chrome-extension:",
-        "moz-extension:",
-        "devtools:",
-      ];
-
-      if (disallowed.includes(protocol)) {
-        return false;
-      }
-
-      // Inject content script for all other URLs
-      return true;
-    } catch (error) {
-      logger.warn("Check: Invalid URL for content script injection:", url);
-      return false;
-    }
+    return shouldInjectIntoTabUrl(url);
   }
 
   validateComponents() {
